@@ -25,8 +25,8 @@ export async function renderWrapPng(stats: WrapStats, siteHost: string): Promise
 
   const { canvas, ctx } = createCanvas(W, H, 1)
 
-  // 화면과 같은 밝은 크림 바탕 + 파스텔 조명
-  ctx.fillStyle = '#fffaf1'
+  // 화면과 같은 옅은 살구색 바탕 적용함
+  ctx.fillStyle = '#fff8f5'
   ctx.fillRect(0, 0, W, H)
   const glow = (x: number, y: number, r: number, color: string) => {
     const g = ctx.createRadialGradient(x, y, 0, x, y, r)

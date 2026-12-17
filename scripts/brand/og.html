@@ -15,8 +15,8 @@
         src: url(../../node_modules/@fontsource/nanum-gothic-coding/files/nanum-gothic-coding-korean-700-normal.woff2) format('woff2');
       }
       @font-face {
-        font-family: 'Nanum Pen Script';
-        src: url(../../node_modules/@fontsource/nanum-pen-script/files/nanum-pen-script-korean-400-normal.woff2) format('woff2');
+        font-family: 'Gowun Dodum';
+        src: url(../../node_modules/@fontsource/gowun-dodum/files/gowun-dodum-korean-400-normal.woff2) format('woff2');
       }
       * {
         box-sizing: border-box;
@@ -31,25 +31,19 @@
       body {
         position: relative;
         font-family: 'Nanum Gothic Coding', monospace;
-        color: #1f1b18;
-        background-color: #fffaf1;
-        background-image:
-          radial-gradient(40rem 26rem at 5% -10%, rgb(255 214 92 / 0.6), transparent 70%),
-          radial-gradient(34rem 24rem at 100% 100%, rgb(255 170 140 / 0.45), transparent 70%),
-          radial-gradient(28rem 20rem at 55% 110%, rgb(120 220 180 / 0.35), transparent 70%),
-          radial-gradient(circle at 1px 1px, rgb(239 75 60 / 0.08) 1px, transparent 1.5px);
-        background-size: auto, auto, auto, 18px 18px;
+        color: #fff;
+        background: #c45248;
       }
       .copy {
         position: absolute;
-        left: 80px;
-        top: 96px;
-        width: 620px;
+        left: 78px;
+        top: 105px;
+        width: 650px;
       }
       .eyebrow {
         font-size: 22px;
-        letter-spacing: 0.2em;
-        color: #e5443a;
+        letter-spacing: 0.04em;
+        color: #fff;
         margin-bottom: 30px;
       }
       h1 {
@@ -61,36 +55,28 @@
       em {
         font-style: normal;
         white-space: nowrap;
-        background: linear-gradient(transparent 58%, rgb(255 214 64 / 0.6) 58%);
+        color: #ffe4dc;
+        background: linear-gradient(transparent 58%, rgb(255 255 255 / 0.14) 58%);
       }
       .hand {
-        font-family: 'Nanum Pen Script', cursive;
-        font-size: 46px;
-        color: #e5443a;
+        font-family: 'Gowun Dodum', sans-serif;
+        font-size: 36px;
+        color: #ffe4dc;
         margin-top: 34px;
         transform: rotate(-1.5deg);
       }
       .receipt {
         position: absolute;
-        right: 90px;
-        top: -20px;
-        width: 360px;
-        height: 600px;
-        padding: 70px 34px 0;
-        background: #ffffff;
+        right: 70px;
+        top: 104px;
+        width: 350px;
+        height: 414px;
+        padding: 36px 30px 0;
+        color: #172330;
+        background: #fffdfa;
         box-shadow: 0 24px 50px -14px rgb(60 40 20 / 0.45);
         transform: rotate(3deg);
         font-size: 19px;
-      }
-      .printer {
-        position: absolute;
-        right: 64px;
-        top: -10px;
-        width: 420px;
-        height: 44px;
-        border-radius: 0 0 10px 10px;
-        background: linear-gradient(#ff7a63, #ea4632);
-        transform: rotate(3deg);
       }
       .shop {
         text-align: center;
@@ -116,13 +102,7 @@
       .row b {
         font-weight: 700;
       }
-      .faint {
-        color: #8c8478;
-      }
-      .void {
-        color: #e5443a;
-        font-weight: 700;
-      }
+      .faint { color: #747474; }
       .total {
         display: flex;
         justify-content: space-between;
@@ -144,15 +124,13 @@
       <p class="shop">구독상회</p>
       <p class="en">SUBSCRIPTION MART</p>
       <div class="dash"></div>
-      <div class="row"><b>영상 구독</b><span>204,000</span></div>
-      <div class="row"><b>음악 구독</b><span>131,880</span></div>
-      <div class="row"><b>클라우드</b><span>52,800</span></div>
-      <div class="row faint"><s>안 보는 구독</s><span class="void">VOID</span></div>
+      <div class="row"><b>영상 스트리밍</b><span>162,000</span></div>
+      <div class="row"><b>음악 스트리밍</b><span>130,800</span></div>
+      <div class="row"><b>클라우드</b><span>39,600</span></div>
       <div class="dash"></div>
-      <div class="total"><span>합계 TOTAL</span><strong>₩388,680</strong></div>
+      <div class="total"><span>1년 합계</span><strong>₩332,400</strong></div>
       <div class="dash"></div>
-      <p class="faint" style="text-align: center; font-size: 15px">이 돈이면 ☕ 아메리카노 86잔</p>
+      <p class="faint" style="text-align: center; font-size: 13px">예시 금액이며 저장되지 않아요</p>
     </div>
-    <div class="printer"></div>
   </body>
 </html>

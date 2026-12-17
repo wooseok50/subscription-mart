@@ -1,17 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { buildReceipt } from './calc'
+import { barcodeBars, buildReceipt } from './calc'
 import { parseDate } from './schedule'
 import { DEFAULT_REFS } from './storage'
 import type { Subscription } from './types'
 
 const today = parseDate('2026-10-06')!
 const items: Subscription[] = [
-  { id: 'n', name: '넷플릭스', price: 17000, currency: 'KRW', cycle: 'monthly', category: '영상', active: true, startDate: '2023-09-15' },
-  { id: 'c', name: 'Claude', price: 20, currency: 'USD', cycle: 'monthly', category: '생산성', active: true, startDate: '2025-07-08' },
-  { id: 'd', name: '도메인', price: 18000, currency: 'KRW', cycle: 'yearly', category: '기타', active: true, startDate: '2025-11-02' },
-  { id: 'p', name: '디즈니+', price: 9900, currency: 'KRW', cycle: 'monthly', category: '영상', active: false, startDate: '2026-05-03' },
+  { id: 'n', name: '넷플릭스', price: 17000, currency: 'KRW', cycle: 'monthly', category: '영상', active: true, startDate: '2023-09-15', firstDate: '2023-09-15' },
+  { id: 'c', name: 'Claude', price: 20, currency: 'USD', cycle: 'monthly', category: '생산성', active: true, startDate: '2025-07-08', firstDate: '2025-07-08' },
+  { id: 'd', name: '도메인', price: 18000, currency: 'KRW', cycle: 'yearly', category: '기타', active: true, startDate: '2025-11-02', firstDate: '2025-11-02' },
+  { id: 'p', name: '디즈니+', price: 9900, currency: 'KRW', cycle: 'monthly', category: '영상', active: false, startDate: '2026-05-03', firstDate: '2026-05-03' },
   { id: 'u', name: '결제일 없음', price: 1000, currency: 'KRW', cycle: 'weekly', category: '기타', active: true, startDate: null },
 ]
+
+it('바코드 막대 위치는 시드와 무관하게 겹치지 않음', () => {
+  for (const seed of [0, 1, 0x80000000, 0xffffffff]) {
+    const bars = barcodeBars(seed)
+    for (let i = 1; i < bars.length; i++) {
+      expect(bars[i].x).toBeGreaterThan(bars[i - 1].x + bars[i - 1].w)
+    }
+  }
+})
 
 describe('buildReceipt (year)', () => {
   const r = buildReceipt(items, 1400, DEFAULT_REFS, today)
@@ -56,5 +65,13 @@ describe('buildReceipt (life)', () => {
 
   it('넷플릭스 37회 누적', () => {
     expect(r.lines.find((l) => l.item.id === 'n')?.count).toBe(37)
+  })
+
+  it('최근 결제일만 있는 항목은 누적 계산에서 제외', () => {
+    const recentOnly = { ...items[0], firstDate: null, startDate: '2026-09-15' }
+    const result = buildReceipt([recentOnly], 1400, DEFAULT_REFS, today, 'life')
+    expect(result.total).toBe(0)
+    expect(result.days).toBe(0)
+    expect(result.undated).toBe(1)
   })
 })

@@ -33,8 +33,8 @@ export function wrapStats(items: Subscription[], usdRate: number, refs: RefItem[
   const DEFAULT = { weekly: 52, monthly: 12, yearly: 1 } as const
 
   const perItem = active.map((s) => {
-    const dates = s.startDate ? paymentsBetween(s, today, to) : []
-    const count = s.startDate ? dates.length : DEFAULT[s.cycle]
+    const dates = s.startDate || s.firstDate ? paymentsBetween(s, today, to) : []
+    const count = s.startDate || s.firstDate ? dates.length : DEFAULT[s.cycle]
     return { s, dates, amount: count * unitKRW(s, usdRate) }
   })
   const total = perItem.reduce((sum, p) => sum + p.amount, 0)

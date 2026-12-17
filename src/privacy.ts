@@ -3,5 +3,7 @@
 import '@fontsource/gowun-dodum/400.css'
 import '@fontsource/nanum-gothic-coding/400.css'
 import '@fontsource/nanum-gothic-coding/700.css'
-import '@fontsource/nanum-pen-script/400.css'
 import './privacy.css'
+import { applyUiTheme, readUiTheme } from './uiTheme'
+
+applyUiTheme(readUiTheme())

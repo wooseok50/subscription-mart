@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decodeShare, encodeShare } from './share'
+import { canShareLink, decodeShare, decodeSummary, encodeShare, encodeSummary } from './share'
 import { DEFAULT_DATA, parseData } from './storage'
 import { isThemeId } from './themes'
 import type { AppData } from './types'
@@ -12,7 +12,7 @@ const sample: AppData = {
   ...DEFAULT_DATA,
   theme: 'cafe',
   items: [
-    { id: 'x', name: '넷플릭스', price: 17000, currency: 'KRW', cycle: 'monthly', category: '영상', active: true, startDate: '2026-01-15' },
+    { id: 'x', name: '넷플릭스', price: 17000, currency: 'KRW', cycle: 'monthly', category: '영상', active: true, startDate: '2026-01-15', firstDate: '2024-01-15' },
     { id: 'y', name: 'Claude', price: 20, currency: 'USD', cycle: 'monthly', category: '생산성', active: false, startDate: null },
   ],
 }
@@ -32,9 +32,23 @@ describe('공유 링크', () => {
   it('인코딩 후 디코딩 시 내용 보존', () => {
     const out = decodeShare(encodeShare(sample))!
     expect(out.theme).toBe('cafe')
-    expect(out.items.map(({ name, price, currency, cycle, category, active, startDate }) => ({ name, price, currency, cycle, category, active, startDate }))).toEqual(
-      sample.items.map(({ name, price, currency, cycle, category, active, startDate }) => ({ name, price, currency, cycle, category, active, startDate })),
+    expect(out.items.map(({ name, price, currency, cycle, category, active, startDate, firstDate }) => ({ name, price, currency, cycle, category, active, startDate, firstDate }))).toEqual(
+      sample.items.map(({ name, price, currency, cycle, category, active, startDate, firstDate }) => ({ name, price, currency, cycle, category, active, startDate, firstDate: firstDate ?? null })),
     )
+  })
+
+  it('기존 v1 링크는 시작일 없이 열림', () => {
+    const out = decodeShare(b64({ v: 1, r: 1400, t: 'mart', i: [['넷플릭스', 17000, 0, 1, 0, 1, '2026-09-15']] }))
+    expect(out?.items[0].startDate).toBe('2026-09-15')
+    expect(out?.items[0].firstDate).toBeNull()
+  })
+
+  it('합계 링크에는 개별 이름과 결제일이 없음', () => {
+    const hash = encodeSummary({ mode: 'year', total: 204000, count: 2, theme: 'mart' })
+    expect(hash).not.toContain('넷플릭스')
+    expect(decodeSummary(hash)).toEqual({ mode: 'year', total: 204000, count: 2, theme: 'mart' })
+    expect(decodeSummary('#sum=' + 'A'.repeat(2000))).toBeNull()
+    expect(decodeSummary('#sum=' + Buffer.from(JSON.stringify({ v: 1, mode: 'year', total: -1, count: 2, theme: 'mart' })).toString('base64url'))).toBeNull()
   })
 
   it('프로토타입 키 테마는 기본 테마로 대체', () => {
@@ -51,6 +65,13 @@ describe('공유 링크', () => {
   it('항목 없으면 null', () => expect(decodeShare(b64({ v: 1, r: 1400, t: 'mart', i: [] }))).toBeNull())
 
   it('과도하게 긴 해시 거부', () => expect(decodeShare('#s=' + 'A'.repeat(20_000))).toBeNull())
+
+  it('받는 쪽에서 거부할 만큼 긴 링크는 보내기 전에 감지', () => {
+    const oversized = { ...sample, items: Array.from({ length: 200 }, (_, i) => ({ ...sample.items[0], id: String(i), name: `구독-${i}-${'가'.repeat(50)}` })) }
+    expect(canShareLink(oversized)).toBe(false)
+    expect(decodeShare(encodeShare(oversized))).toBeNull()
+    expect(canShareLink(sample)).toBe(true)
+  })
 
   it('잘못된 항목만 버리고 나머지 유지', () => {
     const out = decodeShare(
@@ -86,6 +107,11 @@ describe('공유 링크', () => {
 })
 
 describe('parseData (백업·저장소)', () => {
+  it('이전 저장 데이터의 결제일을 시작일로 추정하지 않음', () => {
+    const out = parseData({ version: 2, items: [{ ...sample.items[0], firstDate: undefined }] })
+    expect(out?.items[0].startDate).toBe('2026-01-15')
+    expect(out?.items[0].firstDate).toBeNull()
+  })
   it('비정상 환율은 기본값', () => {
     expect(parseData({ items: [], usdRate: -1 })?.usdRate).toBe(DEFAULT_DATA.usdRate)
     expect(parseData({ items: [], usdRate: 'x' })?.usdRate).toBe(DEFAULT_DATA.usdRate)

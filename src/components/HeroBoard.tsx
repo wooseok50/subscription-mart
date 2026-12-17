@@ -1,8 +1,6 @@
-import { useMemo, type CSSProperties } from 'react'
-import { formatKRW, unitKRW } from '../calc'
-import { daysBetween, nextPayment } from '../schedule'
+import { useMemo } from 'react'
+import { buildReceipt, formatKRW } from '../calc'
 import type { RefItem, Subscription } from '../types'
-import { wrapStats } from '../wrap'
 
 interface Props {
   items: Subscription[]
@@ -10,91 +8,42 @@ interface Props {
   refs: RefItem[]
   today: Date
   readOnly?: boolean
-  onSample?: () => void
-  onStart?: () => void
 }
 
-const tile = (tint: string, ink: string) => ({ '--tint': `var(--tint-${tint})`, '--tile-ink': `var(--${ink})` }) as CSSProperties
+const DEMO = [
+  { id: 'video', name: '영상 스트리밍', amount: 162_000 },
+  { id: 'music', name: '음악 스트리밍', amount: 130_800 },
+  { id: 'cloud', name: '클라우드', amount: 39_600 },
+]
 
-export default function HeroBoard({ items, usdRate, refs, today, readOnly, onSample, onStart }: Props) {
-  const stats = useMemo(() => wrapStats(items, usdRate, refs, today), [items, usdRate, refs, today])
-  const next = useMemo(() => {
-    const list = items
-      .filter((s) => s.active)
-      .map((s) => ({ s, date: nextPayment(s, today) }))
-      .filter((x): x is { s: Subscription; date: Date } => x.date !== null)
-      .sort((a, b) => a.date.getTime() - b.date.getTime())
-    return list[0] ?? null
-  }, [items, today])
-
-  const dateLabel = `${today.getMonth() + 1}월 ${today.getDate()}일`
-
-  if (stats.count === 0) {
-    return (
-      <aside className="board" aria-label="오늘의 계산대">
-        <span className="sticker s1" aria-hidden="true">
-          자동결제 ON
-        </span>
-        <div className="board-empty">
-          <p className="big">아직 계산대가 비어 있어요</p>
-          <p>예시로 먼저 구경해 보거나, 지금 쓰는 구독을 바로 적어 보세요.</p>
-          <div className="btn-row">
-            {onSample && (
-              <button type="button" className="btn solid" onClick={onSample}>
-                예시로 채워보기
-              </button>
-            )}
-            {onStart && (
-              <button type="button" className="btn ghost" onClick={onStart}>
-                직접 적기 ↓
-              </button>
-            )}
-          </div>
-        </div>
-      </aside>
-    )
-  }
-
-  const d = next ? daysBetween(today, next.date) : null
+export default function HeroBoard({ items, usdRate, refs, today, readOnly }: Props) {
+  const receipt = useMemo(() => items.length ? buildReceipt(items, usdRate, refs, today) : null, [items, usdRate, refs, today])
+  const demo = items.length === 0
+  const lines = demo ? DEMO : receipt!.lines.slice(0, 3).map((line) => ({ id: line.item.id, name: line.item.name, amount: line.amount }))
+  const more = receipt ? Math.max(0, receipt.lines.length - lines.length) : 0
 
   return (
-    <aside className="board" aria-label={readOnly ? '받은 영수증 요약' : '오늘의 계산대'}>
-      <span className="sticker s1" aria-hidden="true">
-        자동결제 ON
-      </span>
-      <span className="sticker s2" aria-hidden="true">
-        ₩ 매달 쏙
-      </span>
-      <div className="board-head">
-        <h2>{readOnly ? '받은 영수증 요약' : '오늘의 계산대'}</h2>
-        <span>{dateLabel} 기준</span>
-      </div>
-      <div className="board-main">
-        <span>한 달 평균</span>
-        <strong>{formatKRW(stats.monthly)}</strong>
-      </div>
-      <div className="board-grid">
-        <div className="tile" style={tile('sun', 'text')}>
-          <span>1년 합계</span>
-          <strong>{formatKRW(stats.total)}</strong>
-          <small>하루 {formatKRW(stats.total / 365)}</small>
+    <aside className="hero-stage" aria-label={demo ? '저장되지 않는 예시 영수증' : '내 1년치 영수증 미리보기'}>
+      <div className="hero-orbit" aria-hidden="true">₩</div>
+      <article className="hero-ticket">
+        <div className="hero-ticket-top">
+          <span>구독상회</span>
+          <small>SUBSCRIPTION MART</small>
         </div>
-        <div className="tile" style={tile('mint', 'mint')}>
-          <span>사용 중인 구독</span>
-          <strong>{stats.count}개</strong>
-          <small>{stats.nickname}</small>
+        <div className="hero-ticket-meta">
+          <strong>{demo ? '예시 미리보기' : readOnly ? '받은 영수증' : '내 영수증 미리보기'}</strong>
+          <span>앞으로 1년</span>
         </div>
-        <div className="tile" style={tile('sky', 'sky')}>
-          <span>다음 결제</span>
-          <strong>{next ? next.s.name : '결제일 미입력'}</strong>
-          <small>{next ? `${d === 0 ? '오늘' : `D-${d}`} · ${formatKRW(unitKRW(next.s, usdRate))}` : '주문서에 결제일을 적어 보세요'}</small>
-        </div>
-        <div className="tile" style={tile('peach', 'accent')}>
-          <span>가장 비싼 구독</span>
-          <strong>{stats.top?.name ?? '-'}</strong>
-          <small>{stats.top ? `1년 ${formatKRW(stats.top.amount)}` : ''}</small>
-        </div>
-      </div>
+        <ul className="hero-ticket-lines">
+          {lines.length ? lines.map((line) => (
+            <li key={line.id}><span>{line.name}</span><b>{formatKRW(line.amount)}</b></li>
+          )) : <li><span>계산에 포함된 구독이 없어요</span></li>}
+          {more > 0 && <li className="hero-ticket-more"><span>그 외 {more}개 구독</span></li>}
+        </ul>
+        <div className="hero-ticket-total"><span>1년 합계</span><strong>{formatKRW(demo ? 332_400 : receipt!.total)}</strong></div>
+        <p>{demo ? '이 금액은 예시이며 저장되지 않아요' : '내가 입력한 구독으로 계산했어요'}</p>
+        <div className="hero-ticket-bars" aria-hidden="true" />
+      </article>
     </aside>
   )
 }

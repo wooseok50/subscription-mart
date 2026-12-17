@@ -11,6 +11,8 @@ export interface Subscription {
   active: boolean
   /** 결제 기준일(YYYY-MM-DD). 반복 결제일 계산의 기준 */
   startDate: string | null
+  /** 실제 구독 시작일. 누적 계산의 시작점 */
+  firstDate?: string | null
 }
 
 /** '이 돈이면' 환산 기준 품목 */
@@ -25,7 +27,7 @@ export interface RefItem {
 export type ThemeId = 'mart' | 'store' | 'cafe' | 'dabang'
 
 export interface AppData {
-  version: 2
+  version: 3
   usdRate: number
   items: Subscription[]
   refs: RefItem[]

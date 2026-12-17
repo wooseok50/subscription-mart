@@ -16,7 +16,7 @@ const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
 export default function PaymentCalendar({ items, usdRate, today, onSelect, onExport }: Props) {
   const [view, setView] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const active = useMemo(() => items.filter((s) => s.active), [items])
-  const undated = active.filter((s) => !s.startDate).length
+  const undated = active.filter((s) => !s.startDate && !s.firstDate).length
 
   const { cells, monthTotal, monthCount, peak } = useMemo(() => {
     const first = view

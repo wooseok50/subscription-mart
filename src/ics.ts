@@ -47,7 +47,7 @@ export function foldLine(line: string): string {
  * 다음 결제일이 아닌 기준일로 판단함 (30일 결제의 다음 회차가 2월 28일이면 RRULE이 28일로 고정되므로)
  */
 export function needsExplicitDates(sub: Subscription): boolean {
-  const anchor = parseDate(sub.startDate)
+  const anchor = parseDate(sub.startDate ?? sub.firstDate ?? null)
   if (!anchor) return false
   if (sub.cycle === 'monthly') return anchor.getDate() > 28
   if (sub.cycle === 'yearly') return anchor.getMonth() === 1 && anchor.getDate() === 29

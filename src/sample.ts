@@ -20,8 +20,9 @@ export function sampleItems(today: Date): Subscription[] {
     cycle: s.cycle ?? 'monthly',
     category: s.category,
     active: true,
-    // 과거 날짜로 두어 누적 모드에서도 값이 보이게 함
+    // 누적 예시 계산을 위해 두 날짜를 과거로 설정함
     startDate: toDateString(addDays(today, s.offset - 365)),
+    firstDate: toDateString(addDays(today, s.offset - 365)),
   }))
 }
 
