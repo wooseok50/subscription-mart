@@ -44,7 +44,7 @@ export default class ErrorBoundary extends Component<{ children: ReactNode }, St
       <div className="page">
         <section className="crash">
           <p className="eyebrow">구독상회 · 잠시 문 닫음</p>
-          <h1>영수증 프린터에 종이가 걸렸어요.</h1>
+          <h1>영수증을 열지 못했어요.</h1>
           <p className="lede">저장된 내용을 읽다가 문제가 생겼어요. 백업을 받아둔 뒤 새로 시작할 수 있어요.</p>
           <div className="btn-row">
             <button type="button" className="btn ghost" onClick={() => location.replace(location.pathname)}>

@@ -1,18 +1,21 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties } from 'react'
-import { buildReceipt, formatKRW, type ReceiptMode } from './calc'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { buildReceipt, formatKRW, formatPrice, type ReceiptMode } from './calc'
+import BulkAdd from './components/BulkAdd'
 import HeroBoard from './components/HeroBoard'
 import InsightPanel from './components/InsightPanel'
 import OrderForm from './components/OrderForm'
 import PaymentCalendar from './components/PaymentCalendar'
 import Receipt, { type Stamp } from './components/Receipt'
 import ReceiptControls from './components/ReceiptControls'
-import { buildRows } from './receiptRows'
+import SummaryView from './components/SummaryView'
+import { buildRows, buildSummaryRows } from './receiptRows'
 import { sampleItems } from './sample'
 import { startOfToday } from './schedule'
-import { copyText, decodeShare, downloadBlob, shareImage, shareUrl, type ShareResult } from './share'
+import { canShareLink, copyText, decodeShare, decodeSummary, downloadBlob, shareImage, shareUrl, summaryUrl, type ShareResult, type SharedSummary } from './share'
 import { DEFAULT_REFS, loadData, parseData, saveData } from './storage'
 import { THEMES } from './themes'
-import type { AppData, Subscription, ThemeId } from './types'
+import { CYCLE_LABEL, type AppData, type Subscription, type ThemeId } from './types'
+import { applyUiTheme, readUiTheme, type UiTheme } from './uiTheme'
 import { wrapStats } from './wrap'
 
 interface BeforeInstallPromptEvent extends Event {
@@ -20,7 +23,7 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>
 }
 
-// 이미지 생성 코드는 첫 로딩에서 분리. 공유 시 사용자 제스처 유효 시간 내 호출되도록 유휴 시간에 미리 받아둠
+// 공유 시 사용자 제스처 유지를 위한 이미지 모듈 유휴 선로딩
 const loadReceiptCanvas = () => import('./render/receiptCanvas')
 const loadWrapModal = () => import('./components/WrapCardModal')
 const WrapCardModal = lazy(loadWrapModal)
@@ -35,6 +38,8 @@ function prefetchOnIdle() {
 }
 
 const NO_CUTS: ReadonlySet<string> = new Set()
+type Panel = 'order' | 'receipt' | 'schedule'
+type ShareScope = 'details' | 'summary'
 
 const RESULT_TEXT: Record<ShareResult, string> = {
   shared: '공유했어요.',
@@ -49,6 +54,7 @@ const readShared = () => decodeShare(location.hash)
 export default function App() {
   const [data, setData] = useState<AppData>(loadData)
   const [shared, setShared] = useState<AppData | null>(readShared)
+  const [sharedSummary, setSharedSummary] = useState<SharedSummary | null>(() => decodeSummary(location.hash))
   const [editingId, setEditingId] = useState<string | null>(null)
   const [printingId, setPrintingId] = useState<string | null>(null)
   const [mode, setMode] = useState<ReceiptMode>('year')
@@ -61,18 +67,27 @@ export default function App() {
   const [notice, setNotice] = useState('')
   const [prefill, setPrefill] = useState<{ name: string; category: string; nonce: number } | null>(null)
   const [installEvt, setInstallEvt] = useState<BeforeInstallPromptEvent | null>(null)
+  const [panel, setPanel] = useState<Panel>('order')
+  const [shareScope, setShareScope] = useState<ShareScope>('details')
+  const [storageError, setStorageError] = useState(false)
+  const [uiTheme, setUiTheme] = useState<UiTheme>(readUiTheme)
   const fileRef = useRef<HTMLInputElement>(null)
+  const flowRef = useRef<HTMLElement>(null)
   const orderRef = useRef<HTMLElement>(null)
+  const receiptRef = useRef<HTMLElement>(null)
   const [today] = useState(startOfToday)
   const [printedAt] = useState(() => new Date())
 
-  useEffect(() => saveData(data), [data])
+  useEffect(() => setStorageError(!saveData(data)), [data])
+  useEffect(() => applyUiTheme(uiTheme), [uiTheme])
   useEffect(prefetchOnIdle, [])
 
   useEffect(() => {
     const onHash = () => {
       setShared(readShared())
+      setSharedSummary(decodeSummary(location.hash))
       setMode('year')
+      setShareScope('details')
     }
     const onInstall = (e: Event) => {
       e.preventDefault()
@@ -111,13 +126,29 @@ export default function App() {
     [viewing, today, mode, readOnly, cuts],
   )
   const rows = useMemo(() => buildRows(receipt, theme, { usdRate: viewing.usdRate, printedAt }), [receipt, theme, viewing.usdRate, printedAt])
+  const summaryShare: SharedSummary = { mode, total: receipt.total, count: receipt.lines.length, theme: viewing.theme }
+  const summaryPreview = !readOnly && shareScope === 'summary' && viewing.items.length > 0
+  const displayRows = summaryPreview ? buildSummaryRows(summaryShare, theme) : rows
   const editing = data.items.find((s) => s.id === editingId) ?? null
   // 결산 카드는 열 때 한 번만 계산 (재렌더 시 이미지 재생성 방지)
   const wrap = useMemo(() => (wrapOpen ? wrapStats(data.items, data.usdRate, data.refs, today) : null), [wrapOpen, data, today])
   const hasItems = viewing.items.length > 0
+  const sampleCount = data.items.filter((item) => item.id.startsWith('sample-')).length
+  const shareable = hasItems && (summaryPreview || canShareLink(viewing))
+  const outgoingUrl = () => summaryPreview ? summaryUrl(summaryShare) : shareUrl(viewing)
 
   const notify = (text: string) => text && setToast({ key: Date.now(), text })
   const updateItems = (fn: (items: Subscription[]) => Subscription[]) => setData((d) => ({ ...d, items: fn(d.items) }))
+  const showPanel = (next: Panel) => {
+    setPanel(next)
+    const target = matchMedia('(max-width: 880px)').matches
+      ? flowRef.current
+      : next === 'order' ? orderRef.current : next === 'receipt' ? receiptRef.current : document.querySelector<HTMLElement>('.schedule')
+    requestAnimationFrame(() => {
+      target?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      document.getElementById(next === 'order' ? 'step1' : next === 'receipt' ? 'step2' : 'step3')?.focus({ preventScroll: true })
+    })
+  }
   const dropCut = (id: string) =>
     setCuts((c) => {
       if (!c.has(id)) return c
@@ -127,27 +158,31 @@ export default function App() {
     })
 
   const upsert = (item: Subscription) => {
-    updateItems((items) => (items.some((s) => s.id === item.id) ? items.map((s) => (s.id === item.id ? item : s)) : [...items, item]))
-    setPrintingId(item.id)
+    const saved = editingId?.startsWith('sample-') ? { ...item, id: crypto.randomUUID() } : item
+    updateItems((items) => (items.some((s) => s.id === item.id) ? items.map((s) => (s.id === item.id ? saved : s)) : [...items, saved]))
+    setPrintingId(saved.id)
     setEditingId(null)
     setPrefill(null)
+  }
+
+  const addMany = (items: Subscription[]) => {
+    updateItems((current) => [...current, ...items])
+    notify(`${items.length}개 구독을 한 번에 담았어요. 금액과 주기를 확인해 보세요.`)
   }
 
   const toggleActive = (id: string) => {
     const target = data.items.find((s) => s.id === id)
     if (!target) return
     updateItems((items) => items.map((s) => (s.id === id ? { ...s, active: !s.active } : s)))
-    if (target.active) {
-      setStamp({ key: Date.now(), title: '해지 완료', sub: target.name })
-      dropCut(id)
-    }
+    setStamp({ key: Date.now(), title: target.active ? '계산에서 제외' : '다시 포함', sub: target.name })
+    if (target.active) dropCut(id)
     setEditingId(null)
   }
 
   const remove = (id: string) => {
     const target = data.items.find((s) => s.id === id)
     updateItems((items) => items.filter((s) => s.id !== id))
-    if (target) setStamp({ key: Date.now(), title: '해지 완료', sub: target.name })
+    if (target) setStamp({ key: Date.now(), title: '목록 삭제', sub: target.name })
     dropCut(id)
     setEditingId(null)
   }
@@ -166,15 +201,23 @@ export default function App() {
     notify('예시로 채웠어요. 금액은 어림값이니 내 구독으로 바꿔 보세요.')
   }
 
+  const clearSamples = () => {
+    updateItems((items) => items.filter((item) => !item.id.startsWith('sample-')))
+    setEditingId(null)
+    setCuts(NO_CUTS)
+    notify('예시 항목을 지웠어요. 이제 내 구독을 적어 보세요.')
+    showPanel('order')
+  }
+
   const pickForgotten = (name: string, category: string) => {
     setEditingId(null)
     setPrefill({ name, category, nonce: Date.now() })
-    orderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    showPanel('order')
   }
 
   const select = (id: string) => {
     setEditingId(id)
-    orderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    showPanel('order')
   }
 
   const setTheme = (id: ThemeId) => {
@@ -184,7 +227,9 @@ export default function App() {
 
   const fileStamp = () => new Date().toISOString().slice(0, 10)
   const shareMessage = () =>
-    `${mode === 'life' ? '지금까지 낸' : '앞으로 1년 낼'} 구독료 ${formatKRW(receipt.total)} 🧾\n내 구독 영수증 보기 → ${shareUrl(viewing)}`
+    summaryPreview
+      ? `나의 ${mode === 'life' ? '누적 추정' : '앞으로 1년 예상'} 구독 합계 ${formatKRW(receipt.total)} 🧾\n합계 영수증 보기 → ${outgoingUrl()}`
+      : `나의 ${mode === 'life' ? '누적' : '1년치'} 구독 영수증 🧾${shareable ? `\n구독 목록 보기 → ${outgoingUrl()}` : ''}`
 
   const withBusy = async (fn: () => Promise<void>) => {
     if (busy) return
@@ -201,14 +246,14 @@ export default function App() {
   const saveImage = () =>
     withBusy(async () => {
       const { renderReceiptPng } = await loadReceiptCanvas()
-      downloadBlob(await renderReceiptPng(rows, theme), `subscription-receipt-${fileStamp()}.png`)
+      downloadBlob(await renderReceiptPng(displayRows, theme), `subscription-receipt-${fileStamp()}.png`)
       notify(RESULT_TEXT.downloaded)
     })
 
   const shareReceipt = () =>
     withBusy(async () => {
       const { renderReceiptPng } = await loadReceiptCanvas()
-      const blob = await renderReceiptPng(rows, theme)
+      const blob = await renderReceiptPng(displayRows, theme)
       notify(RESULT_TEXT[await shareImage(blob, `subscription-receipt-${fileStamp()}.png`, shareMessage())])
     })
 
@@ -224,12 +269,17 @@ export default function App() {
     }
   }
 
-  const copyLink = async () => notify(RESULT_TEXT[await copyText(shareUrl(viewing))])
+  const copyLink = async () => {
+    if (!shareable) return
+    notify(RESULT_TEXT[await copyText(outgoingUrl())])
+  }
 
   const leaveShared = () => {
     history.replaceState(null, '', location.pathname + location.search)
     setShared(null)
+    setSharedSummary(null)
     setMode('year')
+    setShareScope('details')
   }
 
   const importShared = () => {
@@ -255,6 +305,7 @@ export default function App() {
 
   const exportJson = () => {
     downloadBlob(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }), `subscription-receipt-${fileStamp()}.json`)
+    notify('백업 파일을 저장했어요. 다른 기기에서 불러올 수 있어요.')
   }
 
   const importJson = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -293,11 +344,13 @@ export default function App() {
   }
   const standalone = typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches
 
+  if (sharedSummary) return <SummaryView summary={sharedSummary} onStart={leaveShared} />
+
   return (
     <div className="page">
-      <header className="hero no-print">
+      <header className="hero app-hero no-print">
         <div className="hero-copy">
-          <p className="eyebrow">🧾 구독상회 · SUBSCRIPTION MART</p>
+          <p className="eyebrow"><span aria-hidden="true">🧾</span><strong>구독상회</strong><span className="eyebrow-en">SUBSCRIPTION MART</span></p>
           {readOnly ? (
             <>
               <h1>
@@ -305,7 +358,7 @@ export default function App() {
                 <br />
                 도착했어요.
               </h1>
-              <p className="lede">친구가 1년 동안 낼 구독료를 영수증으로 뽑아 보냈어요. 내 것도 궁금하다면 지금 바로 뽑아 보세요.</p>
+              <p className="lede">친구가 보낸 구독 목록을 영수증으로 살펴보세요. 내 구독도 한 장으로 정리할 수 있어요.</p>
               <div className="btn-row hero-cta">
                 <button type="button" className="btn solid" onClick={leaveShared}>
                   나도 뽑아보기 →
@@ -323,24 +376,12 @@ export default function App() {
                 <br />
                 1년이면 <em>영수증 한 장.</em>
               </h1>
-              <p className="lede">
-                넷플릭스 하나, 클라우드 하나. 따로 보면 커피 몇 잔 값이지만 1년치를 모아 뽑아보면 이야기가 달라져요. 지금 쓰는 구독을 적으면
-                앞으로 1년 동안 낼 돈을 영수증으로 출력해 드려요.
-              </p>
-              <ol className="hero-steps">
-                <li style={{ '--c': 'var(--accent)' } as CSSProperties}>
-                  <b>1</b> 주문서에 적고
-                </li>
-                <li style={{ '--c': 'var(--sun)' } as CSSProperties}>
-                  <b>2</b> 1년치 영수증 뽑고
-                </li>
-                <li style={{ '--c': 'var(--mint)' } as CSSProperties}>
-                  <b>3</b> ✂ 해지해 보고
-                </li>
-                <li style={{ '--c': 'var(--sky)' } as CSSProperties}>
-                  <b>4</b> 친구에게 공유
-                </li>
-              </ol>
+              <p className="lede"><span className="lede-sentence">흩어진 구독료를 모으면, 내 지출이 한 장에 보여요.</span><span className="lede-sentence">쓰는 서비스를 적고 앞으로 1년치 영수증을 뽑아보세요.</span></p>
+              <div className="btn-row hero-cta">
+                <button type="button" className="btn solid" onClick={() => showPanel('order')}>구독 입력하기 →</button>
+                {hasItems && <button type="button" className="btn ghost" onClick={() => showPanel('receipt')}>영수증 보기</button>}
+              </div>
+              <p className="hero-flow small">구독 입력 · 1년 합계 확인 · 필요한 만큼만 공유</p>
             </>
           )}
         </div>
@@ -350,10 +391,39 @@ export default function App() {
           refs={viewing.refs}
           today={today}
           readOnly={readOnly}
-          onSample={readOnly ? undefined : fillSample}
-          onStart={readOnly ? undefined : () => orderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
         />
       </header>
+
+      {storageError && (
+        <div className="storage-alert no-print" role="alert">
+          <span>이 브라우저에 저장하지 못했어요. 창을 닫기 전에 백업 파일을 받아주세요.</span>
+          {data.items.length > 0 && <button type="button" className="btn ghost" onClick={exportJson}>백업 파일 저장</button>}
+        </div>
+      )}
+
+      {!readOnly && sampleCount > 0 && (
+        <div className="sample-banner no-print" role="status">
+          <div>
+            <strong>지금은 예시 구독 {sampleCount}개를 보고 있어요.</strong>
+            <span>금액은 실제 요금이 아니에요. 내 영수증을 만들기 전에 예시를 비워 주세요.</span>
+          </div>
+          <button type="button" className="btn ghost" onClick={clearSamples}>예시 항목 지우기</button>
+        </div>
+      )}
+
+      {!readOnly && (
+        <nav className="flow-nav no-print" ref={flowRef} aria-label="구독상회 화면">
+          {([
+            ['order', '01', '구독 입력'],
+            ['receipt', '02', '영수증'],
+            ['schedule', '03', '결제 일정'],
+          ] as const).map(([id, number, label]) => (
+            <button key={id} type="button" className={panel === id ? 'active' : ''} aria-current={panel === id ? 'page' : undefined} aria-controls={`view-${id}`} onClick={() => showPanel(id)}>
+              <small>{number}</small>{label}
+            </button>
+          ))}
+        </nav>
+      )}
 
       <main className="counter">
         {readOnly ? (
@@ -365,11 +435,18 @@ export default function App() {
             <InsightPanel items={viewing.items} usdRate={viewing.usdRate} refs={viewing.refs} today={today} />
           </section>
         ) : (
-          <section className="col-order no-print" ref={orderRef} aria-labelledby="step1">
-            <h2 id="step1" className="step">
+          <section id="view-order" className={`col-order no-print mobile-panel${panel === 'order' ? ' is-active' : ''}`} ref={orderRef} aria-labelledby="step1">
+            <h2 id="step1" className="step" tabIndex={-1}>
               <span>01</span> 주문서 작성
               <small>지금 쓰는 구독을 하나씩 적어요. 영수증 품목을 누르면 여기서 고칠 수 있어요</small>
             </h2>
+            {data.items.length === 0 && (
+              <div className="demo-prompt">
+                <span>어떤 모습인지 먼저 보고 싶나요?</span>
+                <button type="button" className="btn small ghost" onClick={fillSample}>예시 구독 넣어보기</button>
+              </div>
+            )}
+            <BulkAdd itemCount={data.items.length} existingNames={new Set(data.items.map((item) => item.name))} onAdd={addMany} />
             <OrderForm
               key={editingId ?? `new-${prefill?.nonce ?? 0}`}
               editing={editing}
@@ -378,15 +455,45 @@ export default function App() {
               onToggle={toggleActive}
               onDelete={remove}
               onCancel={() => setEditingId(null)}
+              itemCount={data.items.length}
+              today={today}
             />
+            {data.items.length > 0 && (
+              <div className="order-next">
+                <span><strong>{data.items.length}개</strong> 담겼어요. 영수증에서 1년 합계를 확인해 보세요.</span>
+                <button type="button" className="btn ghost" onClick={() => showPanel('receipt')}>영수증 보기 →</button>
+              </div>
+            )}
+            {data.items.length >= 3 && (
+              <div className="backup-nudge">
+                <div><strong>내 구독, 백업해 두세요</strong><span>기록은 이 브라우저에만 있어요. 기기를 바꿀 때 백업 파일로 옮길 수 있어요.</span></div>
+                <button type="button" className="btn ghost" onClick={exportJson}>백업 파일 저장</button>
+              </div>
+            )}
+            {data.items.length > 0 && (
+              <section className="order-items" aria-label="담은 구독 목록">
+                <h3>담은 구독 <span>{data.items.length}개</span></h3>
+                <ul>
+                  {data.items.map((item) => (
+                    <li key={item.id}>
+                      <div>
+                        <strong>{item.name}</strong>
+                        <small>{CYCLE_LABEL[item.cycle]} {formatPrice(item)}{item.active ? '' : ' · 계산에서 제외'}</small>
+                      </div>
+                      <button type="button" className="btn small ghost" onClick={() => select(item.id)} aria-label={`${item.name} 수정`}>수정</button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
             <InsightPanel items={data.items} usdRate={data.usdRate} refs={data.refs} today={today} onPick={pickForgotten} />
           </section>
         )}
 
-        <section className="col-receipt" aria-labelledby="step2">
-          <h2 id="step2" className="step no-print">
+        <section id="view-receipt" className={readOnly ? 'col-receipt' : `col-receipt mobile-panel${panel === 'receipt' ? ' is-active' : ''}`} ref={receiptRef} aria-labelledby="step2">
+          <h2 id="step2" className="step no-print" tabIndex={-1}>
             <span>02</span> {mode === 'life' ? '누적 영수증' : '1년치 영수증'}
-            <small>{mode === 'life' ? '처음 결제한 날부터 오늘까지 낸 돈이에요' : '오늘부터 1년 동안 실제로 결제될 횟수로 계산해요'}</small>
+            <small>{mode === 'life' ? '입력한 구독 시작일부터 현재 가격으로 추정해요' : '결제일이 없으면 주기별 예상 횟수로 계산해요'}</small>
           </h2>
           <ReceiptControls
             theme={viewing.theme}
@@ -396,19 +503,28 @@ export default function App() {
             onMode={setMode}
             onClearCuts={readOnly ? undefined : () => setCuts(NO_CUTS)}
           />
+          {!readOnly && hasItems && (
+            <div className="share-scope no-print" aria-label="공유 범위">
+              <span>공유할 내용</span>
+              <div>
+                <button type="button" aria-pressed={shareScope === 'details'} className={shareScope === 'details' ? 'active' : ''} onClick={() => setShareScope('details')}>구독 목록 포함</button>
+                <button type="button" aria-pressed={shareScope === 'summary'} className={shareScope === 'summary' ? 'active' : ''} onClick={() => setShareScope('summary')}>합계만</button>
+              </div>
+            </div>
+          )}
           <div className="receipt-wrap">
             <div className={`printer no-print${printingId ? ' busy' : ''}`} aria-hidden="true">
               <span className="led" />
               <span className="slot" />
             </div>
             <Receipt
-              rows={rows}
+              rows={displayRows}
               theme={theme}
               editingId={editingId}
               printingId={printingId}
-              stamp={stamp}
-              onSelect={readOnly ? undefined : select}
-              onCut={readOnly || mode !== 'year' ? undefined : toggleCut}
+              stamp={summaryPreview ? null : stamp}
+              onSelect={readOnly || summaryPreview ? undefined : select}
+              onCut={readOnly || summaryPreview || mode !== 'year' ? undefined : toggleCut}
             />
           </div>
 
@@ -419,11 +535,11 @@ export default function App() {
             <button type="button" className="btn ghost" onClick={saveImage} disabled={!hasItems || busy}>
               이미지 저장
             </button>
-            <button type="button" className="btn ghost" onClick={copyLink} disabled={!hasItems}>
+            <button type="button" className="btn ghost" onClick={copyLink} disabled={!shareable}>
               링크 복사
             </button>
             {!readOnly && (
-              <button type="button" className="btn ghost" onClick={() => setWrapOpen(true)} disabled={!hasItems}>
+              <button type="button" className="btn ghost" onClick={() => setWrapOpen(true)} disabled={!hasItems || summaryPreview}>
                 결산 카드
               </button>
             )}
@@ -431,13 +547,21 @@ export default function App() {
               인쇄 · PDF
             </button>
           </div>
-          {!readOnly && hasItems && <p className="share-note muted no-print">링크에는 구독 이름·금액·결제일이 담겨요. 받은 사람만 볼 수 있어요.</p>}
+          {!readOnly && hasItems && (
+            <p className="share-note muted no-print">
+              {summaryPreview
+                ? '링크와 이미지에는 합계·구독 수만 담겨요. 결산 카드는 목록 포함 모드에서 이용할 수 있어요.'
+                : shareable
+                  ? '공유 링크에는 구독 이름·금액·결제일·시작일이 담겨요. 링크를 가진 사람은 누구나 볼 수 있어요.'
+                  : '항목이 많아 공유 링크를 만들 수 없어요. 이미지 저장이나 인쇄를 이용해 주세요.'}
+            </p>
+          )}
         </section>
       </main>
 
       {!readOnly && (
-        <section className="schedule no-print" aria-labelledby="step3">
-          <h2 id="step3" className="step">
+        <section id="view-schedule" className={`schedule no-print mobile-panel${panel === 'schedule' ? ' is-active' : ''}`} aria-labelledby="step3">
+          <h2 id="step3" className="step" tabIndex={-1}>
             <span>03</span> 결제 일정표
             <small>언제 얼마가 빠져나가는지 달력으로 확인해요</small>
           </h2>
@@ -453,6 +577,13 @@ export default function App() {
             </span>
           </summary>
           <div className="drawer-body">
+            <div className="drawer-group">
+              <h3>화면 색상</h3>
+              <div className="appearance-choice" aria-label="화면 색상 선택">
+                <button type="button" className="btn small ghost" aria-pressed={uiTheme === 'light'} onClick={() => setUiTheme('light')}>밝게 보기</button>
+                <button type="button" className="btn small ghost" aria-pressed={uiTheme === 'dark'} onClick={() => setUiTheme('dark')}>어둡게 보기</button>
+              </div>
+            </div>
             <div className="drawer-group">
               <h3>환율</h3>
               <label className="field">
@@ -542,7 +673,7 @@ export default function App() {
         <Suspense fallback={null}>
           <WrapCardModal
             stats={wrap}
-            shareText={`나의 구독 결산 🧾 ${shareUrl(data)}`}
+            shareText={`나의 구독 결산 🧾${canShareLink(data) ? ` ${shareUrl(data)}` : ''}`}
             onClose={() => setWrapOpen(false)}
             onResult={(r) => notify(RESULT_TEXT[r])}
           />
