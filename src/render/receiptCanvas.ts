@@ -8,7 +8,7 @@ const PAD = 40
 const MARGIN = 44
 const SCALE = 2
 const PX: Record<Size, number> = { xs: 15, sm: 18, md: 20, lg: 28 }
-const DESK = '#e9e0cf'
+const DESK = '#ffffff'
 
 const inner = PAPER_W - PAD * 2
 

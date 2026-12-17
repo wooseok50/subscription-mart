@@ -2,7 +2,7 @@
 
 export const FAMILY = {
   mono: '"Nanum Gothic Coding"',
-  hand: '"Nanum Pen Script"',
+  hand: '"Gowun Dodum"',
   round: '"Gowun Dodum"',
 } as const
 
