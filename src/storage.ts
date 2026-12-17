@@ -3,8 +3,8 @@ import { isThemeId } from './themes'
 import { CATEGORIES, type AppData, type RefItem, type Subscription } from './types'
 
 export const STORAGE_KEY = 'subscription-calc:v1'
-const MAX_ITEMS = 200
-const MAX_PRICE = 1_000_000_000
+export const MAX_ITEMS = 200
+export const MAX_PRICE = 1_000_000_000
 
 // 환산 기준가는 예시값임. 사용자가 설정에서 직접 수정함
 export const DEFAULT_REFS: RefItem[] = [
@@ -14,7 +14,7 @@ export const DEFAULT_REFS: RefItem[] = [
   { id: 'trip', emoji: '✈️', label: '제주 왕복 항공', unit: '회', price: 150_000 },
 ]
 
-export const DEFAULT_DATA: AppData = { version: 2, usdRate: 1400, items: [], refs: DEFAULT_REFS, theme: 'mart' }
+export const DEFAULT_DATA: AppData = { version: 3, usdRate: 1400, items: [], refs: DEFAULT_REFS, theme: 'mart' }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 const isPrice = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= MAX_PRICE
@@ -27,6 +27,7 @@ function parseItem(v: unknown): Subscription | null {
   if (v.cycle !== 'weekly' && v.cycle !== 'monthly' && v.cycle !== 'yearly') return null
   const category = (CATEGORIES as readonly unknown[]).includes(v.category) ? (v.category as string) : '기타'
   const startDate = typeof v.startDate === 'string' && parseDate(v.startDate) ? v.startDate : null
+  const firstDate = typeof v.firstDate === 'string' && parseDate(v.firstDate) ? v.firstDate : null
   return {
     id: v.id.slice(0, 64),
     name,
@@ -36,6 +37,7 @@ function parseItem(v: unknown): Subscription | null {
     category,
     active: v.active !== false,
     startDate,
+    firstDate,
   }
 }
 
@@ -56,7 +58,7 @@ export function parseData(v: unknown): AppData | null {
     .slice(0, MAX_ITEMS)
     .map(parseItem)
     .filter((s): s is Subscription => s !== null)
-  return { version: 2, usdRate: rate, items, refs: parseRefs(v.refs), theme: isThemeId(v.theme) ? v.theme : 'mart' }
+  return { version: 3, usdRate: rate, items, refs: parseRefs(v.refs), theme: isThemeId(v.theme) ? v.theme : 'mart' }
 }
 
 // 사생활 보호 모드 등에서 storage 접근 시 예외 가능
@@ -69,10 +71,11 @@ export function loadData(): AppData {
   }
 }
 
-export function saveData(data: AppData): void {
+export function saveData(data: AppData): boolean {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+    return true
   } catch {
-    // 저장 실패 시 메모리 상태만 유지함
+    return false
   }
 }

@@ -63,4 +63,13 @@ describe('paymentsBetween', () => {
   it('다음 결제일 계산', () => {
     expect(toDateString(nextPayment(sub({ startDate: '2026-09-15' }), d('2026-10-06'))!)).toBe('2026-10-15')
   })
+
+  it('시작일만 알아도 미래 일정 계산', () => {
+    expect(toDateString(nextPayment(sub({ startDate: null, firstDate: '2024-01-15' }), d('2026-10-06'))!)).toBe('2026-10-15')
+  })
+
+  it('최근 결제일과 시작일이 달라도 이전 주간 결제 추정', () => {
+    const weekly = sub({ cycle: 'weekly', startDate: '2026-09-17', firstDate: '2026-08-01' })
+    expect(days(paymentsBetween(weekly, d('2026-08-01'), d('2026-08-15'), weekly.firstDate))).toEqual(['2026-08-06', '2026-08-13'])
+  })
 })

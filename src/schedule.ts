@@ -24,16 +24,17 @@ export const daysBetween = (a: Date, b: Date) => Math.round((b.getTime() - a.get
 const daysInMonth = (y: number, m: number) => new Date(y, m + 1, 0).getDate()
 
 /** [from, to) 구간의 결제일 목록. 31일 기준 결제는 짧은 달에 말일로 당겨짐 */
-export function paymentsBetween(sub: Subscription, from: Date, to: Date): Date[] {
-  const start = parseDate(sub.startDate)
-  if (!start || to <= from) return []
+export function paymentsBetween(sub: Subscription, from: Date, to: Date, earliestDate?: string | null): Date[] {
+  const start = parseDate(sub.startDate ?? sub.firstDate ?? null)
+  const earliest = parseDate(earliestDate ?? sub.startDate ?? sub.firstDate ?? null)
+  if (!start || !earliest || to <= from) return []
   const result: Date[] = []
   const push = (d: Date) => {
-    if (d >= start && d >= from && d < to) result.push(d)
+    if (d >= earliest && d >= from && d < to) result.push(d)
   }
 
   if (sub.cycle === 'weekly') {
-    const k = Math.max(0, Math.ceil(daysBetween(start, from) / 7))
+    const k = Math.ceil(daysBetween(start, from) / 7)
     for (let d = addDays(start, k * 7); d < to; d = addDays(d, 7)) push(d)
     return result
   }

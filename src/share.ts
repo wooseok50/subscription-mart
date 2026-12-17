@@ -1,8 +1,10 @@
 import { parseData } from './storage'
 import { isThemeId } from './themes'
-import { CATEGORIES, type AppData, type Cycle } from './types'
+import { CATEGORIES, type AppData, type Cycle, type ThemeId } from './types'
+import type { ReceiptMode } from './calc'
 
 const PREFIX = '#s='
+const SUMMARY_PREFIX = '#sum='
 const MAX_HASH = 16_000
 const CYCLES: Cycle[] = ['weekly', 'monthly', 'yearly']
 
@@ -15,11 +17,11 @@ const fromB64Url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').repl
 
 /**
  * 공유 링크용 압축 표현. 해시(#)는 서버로 전송되지 않음
- * [이름, 가격, 통화(0원/1달러), 주기 index, 분류 index, 사용(1/0), 결제일|0]
+ * [이름, 가격, 통화(0원/1달러), 주기 index, 분류 index, 사용(1/0), 결제일|0, 시작일|0]
  */
 export function encodeShare(data: AppData): string {
   const payload = {
-    v: 1,
+    v: 2,
     r: data.usdRate,
     t: data.theme,
     i: data.items.map((s) => [
@@ -30,6 +32,7 @@ export function encodeShare(data: AppData): string {
       Math.max(0, (CATEGORIES as readonly string[]).indexOf(s.category)),
       s.active ? 1 : 0,
       s.startDate ?? 0,
+      s.firstDate ?? 0,
     ]),
   }
   return PREFIX + toB64Url(new TextEncoder().encode(JSON.stringify(payload)))
@@ -42,10 +45,10 @@ export function decodeShare(hash: string): AppData | null {
     const json: unknown = JSON.parse(new TextDecoder().decode(fromB64Url(hash.slice(PREFIX.length))))
     if (typeof json !== 'object' || json === null) return null
     const p = json as Record<string, unknown>
-    if (p.v !== 1 || !Array.isArray(p.i)) return null
+    if ((p.v !== 1 && p.v !== 2) || !Array.isArray(p.i)) return null
     const items = p.i.map((row: unknown, idx) => {
       if (!Array.isArray(row)) return null
-      const [name, price, cur, cyc, cat, active, start] = row as unknown[]
+      const [name, price, cur, cyc, cat, active, start, first] = row as unknown[]
       return {
         id: `shared-${idx}`,
         name,
@@ -55,6 +58,7 @@ export function decodeShare(hash: string): AppData | null {
         category: typeof cat === 'number' ? CATEGORIES[cat] : undefined,
         active: active !== 0,
         startDate: typeof start === 'string' ? start : null,
+        firstDate: p.v === 2 && typeof first === 'string' ? first : null,
       }
     })
     const data = parseData({ usdRate: p.r, items, theme: isThemeId(p.t) ? p.t : 'mart' })
@@ -66,6 +70,41 @@ export function decodeShare(hash: string): AppData | null {
 
 export function shareUrl(data: AppData): string {
   return `${location.origin}${location.pathname}${encodeShare(data)}`
+}
+
+export function canShareLink(data: AppData): boolean {
+  return encodeShare(data).length <= MAX_HASH
+}
+
+export interface SharedSummary {
+  mode: ReceiptMode
+  total: number
+  count: number
+  theme: ThemeId
+}
+
+export function encodeSummary(summary: SharedSummary): string {
+  return SUMMARY_PREFIX + toB64Url(new TextEncoder().encode(JSON.stringify({ v: 1, ...summary })))
+}
+
+export function decodeSummary(hash: string): SharedSummary | null {
+  if (!hash.startsWith(SUMMARY_PREFIX) || hash.length > 1024) return null
+  try {
+    const value: unknown = JSON.parse(new TextDecoder().decode(fromB64Url(hash.slice(SUMMARY_PREFIX.length))))
+    if (typeof value !== 'object' || value === null) return null
+    const p = value as Record<string, unknown>
+    if (p.v !== 1 || (p.mode !== 'year' && p.mode !== 'life')) return null
+    if (typeof p.total !== 'number' || !Number.isFinite(p.total) || p.total < 0 || p.total > 1_000_000_000_000_000) return null
+    if (typeof p.count !== 'number' || !Number.isInteger(p.count) || p.count < 0 || p.count > 200) return null
+    if (!isThemeId(p.theme)) return null
+    return { mode: p.mode, total: p.total, count: p.count, theme: p.theme }
+  } catch {
+    return null
+  }
+}
+
+export function summaryUrl(summary: SharedSummary): string {
+  return `${location.origin}${location.pathname}${encodeSummary(summary)}`
 }
 
 export function downloadBlob(blob: Blob, filename: string): void {

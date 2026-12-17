@@ -69,14 +69,18 @@ export function buildReceipt(
 ): Receipt {
   let from = today
   let to = new Date(today.getFullYear() + 1, today.getMonth(), today.getDate())
+  let hasLifeStart = false
   if (mode === 'life') {
-    const starts = items.map((s) => parseDate(s.startDate)?.getTime()).filter((t): t is number => t !== undefined)
+    const starts = items.map((s) => parseDate(s.firstDate ?? null)?.getTime()).filter((t): t is number => t !== undefined && t <= today.getTime())
+    hasLifeStart = starts.length > 0
     from = starts.length ? new Date(Math.min(...starts)) : today
     to = addDays(today, 1)
   }
 
   const toLine = (item: Subscription): ReceiptLine => {
-    const count = item.startDate ? paymentsBetween(item, from, to).length : mode === 'year' ? DEFAULT_COUNT[item.cycle] : 0
+    const count = mode === 'life'
+      ? item.firstDate ? paymentsBetween(item, from, to, item.firstDate).length : 0
+      : item.startDate || item.firstDate ? paymentsBetween(item, from, to).length : DEFAULT_COUNT[item.cycle]
     return { item, count, amount: count * unitKRW(item, usdRate), cut: mode === 'year' && cuts.has(item.id) }
   }
   const byAmount = (a: ReceiptLine, b: ReceiptLine) => b.amount - a.amount
@@ -97,8 +101,8 @@ export function buildReceipt(
     cutAmount,
     total,
     saved: mode === 'year' ? voided.reduce((sum, l) => sum + l.amount, 0) : 0,
-    days: daysBetween(from, to),
-    undated: items.filter((s) => s.active && !s.startDate).length,
+    days: mode === 'life' && !hasLifeStart ? 0 : daysBetween(from, to),
+    undated: items.filter((s) => s.active && (mode === 'life' ? !s.firstDate : !s.startDate && !s.firstDate)).length,
     conversions: convert(total, refs),
     cutConversion: cutAmount > 0 ? bestConversion(cutAmount, refs) : null,
   }
@@ -107,7 +111,7 @@ export function buildReceipt(
 export function footerMessage(receipt: Receipt): string {
   const { total, mode } = receipt
   if (mode === 'life') {
-    if (total <= 0) return '결제일을 적으면 지금까지 낸 돈을 계산해 드려요.'
+    if (total <= 0) return '구독 시작일을 적으면 누적 금액을 추정해 드려요.'
     if (total < 500_000) return '차곡차곡 낸 구독료, 잘 쓰고 계신가요?'
     if (total < 3_000_000) return '지금까지 꽤 많이 내셨네요. 수고 많으셨어요.'
     return '구독상회 명예의 전당에 오르셨습니다.'
@@ -138,7 +142,7 @@ export function barcodeBars(seed: number, width = 220): { x: number; w: number }
     s = (Math.imul(s, 1103515245) + 12345) >>> 0
     const w = 1 + (s % 3)
     bars.push({ x, w })
-    x += w + 1 + ((s >> 8) % 3)
+    x += w + 1 + ((s >>> 8) % 3)
   }
   return bars
 }
