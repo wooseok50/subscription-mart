@@ -6,11 +6,12 @@ import type { WrapStats } from '../wrap'
 interface Props {
   stats: WrapStats
   shareText: string
+  onBeforeShare: () => boolean
   onClose: () => void
   onResult: (r: ShareResult) => void
 }
 
-export default function WrapCardModal({ stats, shareText, onClose, onResult }: Props) {
+export default function WrapCardModal({ stats, shareText, onBeforeShare, onClose, onResult }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const [blob, setBlob] = useState<Blob | null>(null)
   const [url, setUrl] = useState<string | null>(null)
@@ -57,7 +58,7 @@ export default function WrapCardModal({ stats, shareText, onClose, onResult }: P
             }}>
             저장
           </button>
-          <button type="button" className="btn stamp" disabled={!blob} onClick={async () => blob && onResult(await shareImage(blob, filename, shareText))}>
+          <button type="button" className="btn stamp" disabled={!blob} onClick={async () => blob && onBeforeShare() && onResult(await shareImage(blob, filename, shareText))}>
             공유하기
           </button>
         </div>

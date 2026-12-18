@@ -21,7 +21,7 @@ export default function SummaryView({ summary, onStart }: Props) {
       <main className="summary-receipt">
         <Receipt rows={buildSummaryRows(summary, theme)} theme={theme} />
       </main>
-      <footer className="foot no-print">합계만 공유한 영수증 · <a href="/privacy">개인정보 처리 안내</a></footer>
+      <footer className="foot no-print">합계만 공유한 영수증 · <a href="/privacy">개인정보 처리방침</a></footer>
     </div>
   )
 }

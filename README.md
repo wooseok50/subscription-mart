@@ -24,17 +24,24 @@
 - 브라우저 저장 실패 시 경고함. 구독 3개 이상이면 입력 화면에 백업 파일 버튼을 표시함
 - 첫 방문 예시는 실제 가격이 아닌 어림값이며, 예시 항목만 한 번에 지우고 내 구독을 입력할 수 있음
 - 영수증 화면과 저장 이미지는 같은 줄 데이터(`src/receiptRows.ts`)로 그림
-- 목록 포함 공유 링크는 URL 해시(`#s=...`)에 구독 상세 정보를 담음. 합계만 공유 링크(`#sum=...`)와 이미지는 합계·구독 수·기간·테마만 담음. 해시는 서버로 전송되지 않음
+- 공유 기본값은 '합계만'. 화면의 상세 영수증과 공유 범위는 별도임. 목록 포함 공유 링크는 URL 해시(`#s=...`)에 구독 상세 정보를 담고, 공유 실행 시 확인함. 합계만 공유 링크(`#sum=...`)와 이미지는 합계·구독 수·기간·테마만 담음. 해시는 서버로 전송되지 않음
 - 공유 링크를 가진 사람은 누구나 담긴 내용을 볼 수 있음. 해시 길이 제한을 넘는 상세 목록은 링크 복사를 막고 이미지·인쇄를 안내함
 - 서버 없음. 데이터는 브라우저 `localStorage`에만 저장됨
-- PWA: `manifest.webmanifest`, `sw.js`(프로덕션 빌드에서만 등록)
+- PWA: `manifest.webmanifest`, `sw.js`(프로덕션 빌드에서만 등록). 홈과 개인정보 처리방침은 오프라인에서도 열리도록 캐시함
 - 캘린더 내보내기(`src/ics.ts`): RFC 5545 종일 일정 + 전날 오전 9시 알림(VALARM). 29~31일 월 결제·2월 29일 연 결제는 RRULE이 해당 달을 건너뛰므로 말일 보정 날짜 24회를 개별 일정으로 생성. 알림 표시 여부는 캘린더 앱 설정을 따름
 - 로딩: 이미지 생성·결산 카드·캘린더 코드는 별도 청크로 분리 후 유휴 시간에 미리 받음. 폰트는 woff2만 사용(`vite.config.ts`의 `woff2Only`)
 - 기본은 밝은 화면이며, 계산대 서랍에서 어두운 화면으로 전환할 수 있음. 모바일 대응, `prefers-reduced-motion` 대응
 
 ## 링크 미리보기(OG)
 
-`index.html`의 `__SITE_URL__`을 빌드 시 `https://gudok.woosday.com`으로 치환함 (`vite.config.ts`). 다른 주소로 빌드할 때만 `SITE_URL` 환경변수 지정.
+`index.html`과 `privacy.html`의 `__SITE_URL__`을 빌드 시 `https://gudok.woosday.com`으로 치환함 (`vite.config.ts`). 같은 주소로 `robots.txt`와 `sitemap.xml`을 생성함. 다른 주소로 빌드할 때만 `SITE_URL` 환경변수 지정.
+
+## 검색 노출
+
+- 홈(`/`)과 개인정보 처리방침(`/privacy`)만 사이트맵에 포함함. 공유 링크의 `#s=`·`#sum=` 내용은 사이트맵에 포함되지 않음
+- 두 페이지의 canonical은 `gudok.woosday.com`을 가리킴. `subscription-mart.pages.dev`는 Cloudflare Bulk Redirect로 대표 주소에 301 이동하도록 설정함
+- 배포 후 `https://gudok.woosday.com/robots.txt`와 `/sitemap.xml`이 열리는지 확인하고, Google Search Console에서 `woosday.com` 소유권을 확인한 뒤 `https://gudok.woosday.com/sitemap.xml`을 제출함. 소유권 확인에 필요한 DNS TXT 값은 Search Console에서 발급받아 Cloudflare DNS에 등록함
+- 사이트맵 제출과 canonical은 검색 결과 노출을 보장하지 않음. 실제 색인 상태는 Search Console의 URL 검사에서 확인함
 
 아이콘·OG 이미지 재생성 (Windows, Edge 필요):
 
@@ -85,7 +92,7 @@ lint → 테스트 → 빌드 → `npm audit --audit-level=high` 순서로 실�
 | 장애 복구 | 렌더링 오류 시 `ErrorBoundary`가 백업·초기화 화면 표시 |
 | 의존성 | `npm audit` CI 검사, Dependabot 주간 업데이트 |
 | 보안 문의 | `/.well-known/security.txt` (RFC 9116). 빌드 시 생성, `Expires`는 빌드 시점 +1년이므로 1년 안에 재배포 필요 |
-| 개인정보 안내 | `/privacy` (`privacy.html`). 브라우저 저장 항목, 공유 링크, 호스팅 사업자(Cloudflare) 처리 내용 명시 |
+| 개인정보 처리방침 | `/privacy` (`privacy.html`). 브라우저 저장 항목, 공유 링크, 문의 메일, 호스팅 사업자(Cloudflare) 처리 내용 명시 |
 
 잔여 위험
 
@@ -93,10 +100,13 @@ lint → 테스트 → 빌드 → `npm audit --audit-level=high` 순서로 실�
 - `localStorage`는 같은 기기·브라우저 사용자가 열람 가능함
 - 서비스 워커는 로컬 미리보기 창에서 등록 검증 불가. 배포 후 DevTools → Application에서 확인 필요함
 - 서비스 워커 문제 발생 시: `public/sw.js`를 등록 해제 코드로 교체 후 재배포
+- 문의 메일은 처리 완료 후 삭제한다는 개인정보 처리방침의 운영 약속을 실제 메일함에서도 지켜야 함
 
 재검토 시점: 외부 스크립트·API·분석 도구 추가 시, 또는 의존성 major 업데이트 시
 
 ## Cloudflare Pages 배포 (무료 플랜, GitHub 자동 배포)
+
+현재 `subscription-mart` Pages 프로젝트가 GitHub `master`에 연결되어 있음. `master`에 push하면 자동 배포되므로, 로컬 수정만 요청받은 작업은 push하지 않음.
 
 1. GitHub `master` 브랜치에 최신 내용을 push
 2. Cloudflare 대시보드 → Workers & Pages → Create application → Pages → Import an existing Git repository

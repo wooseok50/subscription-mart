@@ -36,6 +36,19 @@ function siteUrl(url: string): Plugin {
   }
 }
 
+/** 공개 URL만 검색엔진에 안내함 */
+function searchFiles(url: string): Plugin {
+  return {
+    name: 'search-files',
+    apply: 'build',
+    generateBundle() {
+      const sitemap = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${url}/</loc></url>\n  <url><loc>${url}/privacy</loc></url>\n</urlset>\n`
+      this.emitFile({ type: 'asset', fileName: 'sitemap.xml', source: sitemap })
+      this.emitFile({ type: 'asset', fileName: 'robots.txt', source: `User-agent: *\nAllow: /\n\nSitemap: ${url}/sitemap.xml\n` })
+    },
+  }
+}
+
 /**
  * RFC 9116 security.txt 생성
  * Expires는 빌드 시점 기준 1년. 재배포 시 자동 갱신, 배포가 끊기면 만료되어 정보 신선도 표시
@@ -76,7 +89,7 @@ const SITE = resolveSiteUrl()
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [woff2Only(), react(), siteUrl(SITE), securityTxt(SITE)],
+  plugins: [woff2Only(), react(), siteUrl(SITE), searchFiles(SITE), securityTxt(SITE)],
   build: {
     // 작은 폰트 subset이 data: URI로 인라인되면 CSP font-src 'self'에 차단되므로 폰트는 항상 파일로 분리함
     assetsInlineLimit: (file) => (/\.woff2?$/.test(file) ? false : undefined),

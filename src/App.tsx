@@ -68,7 +68,7 @@ export default function App() {
   const [prefill, setPrefill] = useState<{ name: string; category: string; nonce: number } | null>(null)
   const [installEvt, setInstallEvt] = useState<BeforeInstallPromptEvent | null>(null)
   const [panel, setPanel] = useState<Panel>('order')
-  const [shareScope, setShareScope] = useState<ShareScope>('details')
+  const [shareScope, setShareScope] = useState<ShareScope>('summary')
   const [storageError, setStorageError] = useState(false)
   const [uiTheme, setUiTheme] = useState<UiTheme>(readUiTheme)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -87,7 +87,7 @@ export default function App() {
       setShared(readShared())
       setSharedSummary(decodeSummary(location.hash))
       setMode('year')
-      setShareScope('details')
+      setShareScope('summary')
     }
     const onInstall = (e: Event) => {
       e.preventDefault()
@@ -127,15 +127,16 @@ export default function App() {
   )
   const rows = useMemo(() => buildRows(receipt, theme, { usdRate: viewing.usdRate, printedAt }), [receipt, theme, viewing.usdRate, printedAt])
   const summaryShare: SharedSummary = { mode, total: receipt.total, count: receipt.lines.length, theme: viewing.theme }
-  const summaryPreview = !readOnly && shareScope === 'summary' && viewing.items.length > 0
-  const displayRows = summaryPreview ? buildSummaryRows(summaryShare, theme) : rows
+  const summarySharing = !readOnly && shareScope === 'summary' && viewing.items.length > 0
+  const shareRows = summarySharing ? buildSummaryRows(summaryShare, theme) : rows
   const editing = data.items.find((s) => s.id === editingId) ?? null
   // 결산 카드는 열 때 한 번만 계산 (재렌더 시 이미지 재생성 방지)
   const wrap = useMemo(() => (wrapOpen ? wrapStats(data.items, data.usdRate, data.refs, today) : null), [wrapOpen, data, today])
   const hasItems = viewing.items.length > 0
   const sampleCount = data.items.filter((item) => item.id.startsWith('sample-')).length
-  const shareable = hasItems && (summaryPreview || canShareLink(viewing))
-  const outgoingUrl = () => summaryPreview ? summaryUrl(summaryShare) : shareUrl(viewing)
+  const shareable = hasItems && (summarySharing || canShareLink(viewing))
+  const outgoingUrl = () => summarySharing ? summaryUrl(summaryShare) : shareUrl(viewing)
+  const confirmDetails = () => summarySharing || confirm('이 공유에는 구독 이름·금액·결제일·시작일이 포함돼요. 계속할까요?')
 
   const notify = (text: string) => text && setToast({ key: Date.now(), text })
   const updateItems = (fn: (items: Subscription[]) => Subscription[]) => setData((d) => ({ ...d, items: fn(d.items) }))
@@ -227,7 +228,7 @@ export default function App() {
 
   const fileStamp = () => new Date().toISOString().slice(0, 10)
   const shareMessage = () =>
-    summaryPreview
+    summarySharing
       ? `나의 ${mode === 'life' ? '누적 추정' : '앞으로 1년 예상'} 구독 합계 ${formatKRW(receipt.total)} 🧾\n합계 영수증 보기 → ${outgoingUrl()}`
       : `나의 ${mode === 'life' ? '누적' : '1년치'} 구독 영수증 🧾${shareable ? `\n구독 목록 보기 → ${outgoingUrl()}` : ''}`
 
@@ -246,16 +247,18 @@ export default function App() {
   const saveImage = () =>
     withBusy(async () => {
       const { renderReceiptPng } = await loadReceiptCanvas()
-      downloadBlob(await renderReceiptPng(displayRows, theme), `subscription-receipt-${fileStamp()}.png`)
+      downloadBlob(await renderReceiptPng(shareRows, theme), `subscription-receipt-${fileStamp()}.png`)
       notify(RESULT_TEXT.downloaded)
     })
 
-  const shareReceipt = () =>
-    withBusy(async () => {
+  const shareReceipt = () => {
+    if (!confirmDetails()) return
+    return withBusy(async () => {
       const { renderReceiptPng } = await loadReceiptCanvas()
-      const blob = await renderReceiptPng(displayRows, theme)
+      const blob = await renderReceiptPng(shareRows, theme)
       notify(RESULT_TEXT[await shareImage(blob, `subscription-receipt-${fileStamp()}.png`, shareMessage())])
     })
+  }
 
   const exportIcs = async () => {
     try {
@@ -270,7 +273,7 @@ export default function App() {
   }
 
   const copyLink = async () => {
-    if (!shareable) return
+    if (!shareable || !confirmDetails()) return
     notify(RESULT_TEXT[await copyText(outgoingUrl())])
   }
 
@@ -279,7 +282,7 @@ export default function App() {
     setShared(null)
     setSharedSummary(null)
     setMode('year')
-    setShareScope('details')
+    setShareScope('summary')
   }
 
   const importShared = () => {
@@ -518,13 +521,13 @@ export default function App() {
               <span className="slot" />
             </div>
             <Receipt
-              rows={displayRows}
+              rows={rows}
               theme={theme}
               editingId={editingId}
               printingId={printingId}
-              stamp={summaryPreview ? null : stamp}
-              onSelect={readOnly || summaryPreview ? undefined : select}
-              onCut={readOnly || summaryPreview || mode !== 'year' ? undefined : toggleCut}
+              stamp={stamp}
+              onSelect={readOnly ? undefined : select}
+              onCut={readOnly || mode !== 'year' ? undefined : toggleCut}
             />
           </div>
 
@@ -539,7 +542,7 @@ export default function App() {
               링크 복사
             </button>
             {!readOnly && (
-              <button type="button" className="btn ghost" onClick={() => setWrapOpen(true)} disabled={!hasItems || summaryPreview}>
+              <button type="button" className="btn ghost" onClick={() => setWrapOpen(true)} disabled={!hasItems || summarySharing}>
                 결산 카드
               </button>
             )}
@@ -549,8 +552,8 @@ export default function App() {
           </div>
           {!readOnly && hasItems && (
             <p className="share-note muted no-print">
-              {summaryPreview
-                ? '링크와 이미지에는 합계·구독 수만 담겨요. 결산 카드는 목록 포함 모드에서 이용할 수 있어요.'
+              {summarySharing
+                ? '화면에는 전체 영수증이 보이지만, 공유 링크와 저장·공유 이미지는 합계만 담겨요. 결산 카드는 목록 포함 모드에서 이용할 수 있어요.'
                 : shareable
                   ? '공유 링크에는 구독 이름·금액·결제일·시작일이 담겨요. 링크를 가진 사람은 누구나 볼 수 있어요.'
                   : '항목이 많아 공유 링크를 만들 수 없어요. 이미지 저장이나 인쇄를 이용해 주세요.'}
@@ -664,9 +667,9 @@ export default function App() {
       )}
 
       <footer className="foot no-print">
-        구독상회는 실제 가게가 아니에요 · 서버로 보내는 데이터 없음 · 모든 기록은 내 브라우저에만
+        구독상회는 실제 가게가 아니에요 · 구독 내역은 내 브라우저에만 저장돼요
         <br />
-        <a href="/privacy">개인정보 처리 안내</a> · <a href="mailto:woosuck6008@gmail.com">문의</a>
+        <a href="/privacy">개인정보 처리방침</a> · <a href="mailto:woosuck6008@gmail.com">문의</a>
       </footer>
 
       {wrap && (
@@ -674,6 +677,7 @@ export default function App() {
           <WrapCardModal
             stats={wrap}
             shareText={`나의 구독 결산 🧾${canShareLink(data) ? ` ${shareUrl(data)}` : ''}`}
+            onBeforeShare={confirmDetails}
             onClose={() => setWrapOpen(false)}
             onResult={(r) => notify(RESULT_TEXT[r])}
           />

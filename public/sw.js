@@ -1,7 +1,7 @@
 // 오프라인 실행용 최소 서비스 워커
 // 해시 파일명 자원(/assets)은 캐시 우선, 페이지는 네트워크 우선 후 캐시 대체
-const CACHE = 'subscription-receipt-v2'
-const SHELL = ['/', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png']
+const CACHE = 'subscription-receipt-v3'
+const SHELL = ['/', '/privacy', '/manifest.webmanifest', '/favicon.svg', '/icons/icon-192.png']
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(SHELL)))
