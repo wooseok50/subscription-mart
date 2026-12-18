@@ -379,7 +379,7 @@ export default function App() {
                 <br />
                 1년이면 <em>영수증 한 장.</em>
               </h1>
-              <p className="lede"><span className="lede-sentence">흩어진 구독료를 모으면, 내 지출이 한 장에 보여요.</span><span className="lede-sentence">쓰는 서비스를 적고 앞으로 1년치 영수증을 뽑아보세요.</span></p>
+              <p className="lede"><span className="lede-sentence">흩어진 구독료를 모으면, 내 지출이 한 장에 보여요.</span><span className="lede-sentence">쓰는 서비스를 적고 앞으로 <span className="no-wrap">1년치</span> 영수증을 뽑아보세요.</span></p>
               <div className="btn-row hero-cta">
                 <button type="button" className="btn solid" onClick={() => showPanel('order')}>구독 입력하기 →</button>
                 {hasItems && <button type="button" className="btn ghost" onClick={() => showPanel('receipt')}>영수증 보기</button>}

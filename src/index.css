@@ -198,6 +198,10 @@ button {
   text-wrap: balance;
 }
 
+.app-hero .no-wrap {
+  white-space: nowrap;
+}
+
 .app-hero .btn.solid {
   background: #fff;
   color: #9b2925;
