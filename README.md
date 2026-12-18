@@ -40,7 +40,8 @@
 
 - 홈(`/`)과 개인정보 처리방침(`/privacy`)만 사이트맵에 포함함. 공유 링크의 `#s=`·`#sum=` 내용은 사이트맵에 포함되지 않음
 - 두 페이지의 canonical은 `gudok.woosday.com`을 가리킴. `subscription-mart.pages.dev`는 Cloudflare Bulk Redirect로 대표 주소에 301 이동하도록 설정함
-- 배포 후 `https://gudok.woosday.com/robots.txt`와 `/sitemap.xml`이 열리는지 확인하고, Google Search Console에서 `woosday.com` 소유권을 확인한 뒤 `https://gudok.woosday.com/sitemap.xml`을 제출함. 소유권 확인에 필요한 DNS TXT 값은 Search Console에서 발급받아 Cloudflare DNS에 등록함
+- `https://gudok.woosday.com/robots.txt`와 `/sitemap.xml` 공개 응답 확인. Google Search Console의 `gudok.woosday.com` 도메인 속성은 Cloudflare DNS의 전용 CNAME으로 소유권을 확인했고, 사이트맵을 제출해 페이지 2개 처리 완료를 확인함. 인증용 CNAME을 삭제하면 소유권 확인이 풀릴 수 있음
+- 홈과 `/privacy`의 색인 생성을 요청함. 실제 Google 검색 결과 반영 여부는 Search Console의 URL 검사에서 추후 확인함
 - 사이트맵 제출과 canonical은 검색 결과 노출을 보장하지 않음. 실제 색인 상태는 Search Console의 URL 검사에서 확인함
 
 아이콘·OG 이미지 재생성 (Windows, Edge 필요):
