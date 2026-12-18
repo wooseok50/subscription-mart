@@ -5,21 +5,26 @@ import { defineConfig, type Plugin } from 'vite'
 
 const SECURITY_CONTACT = 'mailto:woosuck6008@gmail.com'
 
-/** 로컬 preview에서 배포와 같은 보안 헤더(CSP 등) 검증용. vercel.json 전역 규칙 재사용 */
+/** 로컬 preview에서 Pages의 전역 보안 헤더 검증용 */
 function deployHeaders(): Record<string, string> {
-  const config = JSON.parse(readFileSync(new URL('./vercel.json', import.meta.url), 'utf8')) as {
-    headers: { source: string; headers: { key: string; value: string }[] }[]
+  const lines = readFileSync(new URL('./public/_headers', import.meta.url), 'utf8').split(/\r?\n/)
+  const headers: Record<string, string> = {}
+  let global = false
+  for (const line of lines) {
+    if (line.startsWith('/')) {
+      global = line.trim() === '/*'
+      continue
+    }
+    if (!global) continue
+    const separator = line.indexOf(':')
+    if (separator > 0) headers[line.slice(0, separator).trim()] = line.slice(separator + 1).trim()
   }
-  const global = config.headers.find((h) => h.source === '/(.*)')
-  return Object.fromEntries((global?.headers ?? []).map((h) => [h.key, h.value]))
+  return headers
 }
 
-/**
- * 사이트 절대 주소
- * 우선순위: SITE_URL 직접 지정 > Vercel 프로덕션 도메인(VERCEL_PROJECT_PRODUCTION_URL, 프로토콜 미포함)
- */
+/** 사이트 절대 주소. 빌드 변수로 대체 가능함 */
 function resolveSiteUrl(): string {
-  const raw = process.env.SITE_URL || (process.env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}` : '')
+  const raw = process.env.SITE_URL || 'https://gudok.woosday.com'
   return raw.replace(/\/+$/, '')
 }
 
