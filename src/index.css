@@ -1789,10 +1789,14 @@ button.r-main:hover {
 }
 
 .cal-grid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
+  display: block;
   border-top: 1px solid color-mix(in srgb, var(--paper-ink) 12%, transparent);
   border-left: 1px solid color-mix(in srgb, var(--paper-ink) 12%, transparent);
+}
+
+.cal-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
 .cal-wd,

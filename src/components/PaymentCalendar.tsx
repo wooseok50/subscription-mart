@@ -41,6 +41,7 @@ export default function PaymentCalendar({ items, usdRate, today, onSelect, onExp
     const days = daysBetween(first, next)
     const list: ({ day: number; subs: Subscription[] } | null)[] = Array.from({ length: lead }, () => null)
     for (let d = 1; d <= days; d++) list.push({ day: d, subs: byDay.get(d) ?? [] })
+    while (list.length % 7 !== 0) list.push(null)
     return { cells: list, monthTotal: total, monthCount: count, peak: best }
   }, [view, active, usdRate])
 
@@ -80,33 +81,39 @@ export default function PaymentCalendar({ items, usdRate, today, onSelect, onExp
           {view.getMonth() + 1}월에 빠져나갈 돈 <strong>{formatKRW(monthTotal)}</strong>
         </p>
 
-        <div className="cal-grid" role="grid" aria-label={`${view.getFullYear()}년 ${view.getMonth() + 1}월 결제 일정`}>
-          {WEEKDAYS.map((w, i) => (
-            <span key={w} className={`cal-wd${i === 0 ? ' sun' : ''}${i === 6 ? ' sat' : ''}`}>
-              {w}
-            </span>
+        <div className="cal-grid" role="table" aria-label={`${view.getFullYear()}년 ${view.getMonth() + 1}월 결제 일정`}>
+          <div className="cal-row" role="row">
+            {WEEKDAYS.map((w, i) => (
+              <span key={w} role="columnheader" className={`cal-wd${i === 0 ? ' sun' : ''}${i === 6 ? ' sat' : ''}`}>
+                {w}
+              </span>
+            ))}
+          </div>
+          {Array.from({ length: cells.length / 7 }, (_, week) => (
+            <div key={week} className="cal-row" role="row">
+              {cells.slice(week * 7, week * 7 + 7).map((c, dayIndex) =>
+                c ? (
+                  <div key={dayIndex} role="cell" className={`cal-cell${isToday(c.day) ? ' today' : ''}${c.subs.length ? ' has' : ''}${dayIndex === 0 ? ' sun' : ''}`}>
+                    <span className="cal-day" aria-current={isToday(c.day) ? 'date' : undefined}>{c.day}</span>
+                    {c.subs.map((s) => (
+                      <button
+                        type="button"
+                        key={s.id}
+                        className="cal-stub"
+                        style={{ '--c': CATEGORY_COLOR[s.category] ?? CATEGORY_COLOR['기타'] } as CSSProperties}
+                        onClick={() => onSelect(s.id)}
+                        title={`${s.name} ${formatKRW(unitKRW(s, usdRate))}`}
+                      >
+                        {s.name}
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <span key={dayIndex} role="cell" className="cal-blank" />
+                ),
+              )}
+            </div>
           ))}
-          {cells.map((c, i) =>
-            c ? (
-              <div key={i} className={`cal-cell${isToday(c.day) ? ' today' : ''}${c.subs.length ? ' has' : ''}${i % 7 === 0 ? ' sun' : ''}`}>
-                <span className="cal-day">{c.day}</span>
-                {c.subs.map((s) => (
-                  <button
-                    type="button"
-                    key={s.id}
-                    className="cal-stub"
-                    style={{ '--c': CATEGORY_COLOR[s.category] ?? CATEGORY_COLOR['기타'] } as CSSProperties}
-                    onClick={() => onSelect(s.id)}
-                    title={`${s.name} ${formatKRW(unitKRW(s, usdRate))}`}
-                  >
-                    {s.name}
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <span key={i} className="cal-blank" />
-            ),
-          )}
         </div>
       </div>
 
