@@ -41,6 +41,8 @@
 - 홈(`/`)과 개인정보 처리방침(`/privacy`)만 사이트맵에 포함함. 공유 링크의 `#s=`·`#sum=` 내용은 사이트맵에 포함되지 않음
 - 두 페이지의 canonical은 `gudok.woosday.com`을 가리킴. `subscription-mart.pages.dev`는 Cloudflare Bulk Redirect로 대표 주소에 301 이동하도록 설정함
 - `https://gudok.woosday.com/robots.txt`와 `/sitemap.xml` 공개 응답 확인. Google Search Console의 `gudok.woosday.com` 도메인 속성은 Cloudflare DNS의 전용 CNAME으로 소유권을 확인했고, 사이트맵을 제출해 페이지 2개 처리 완료를 확인함. 인증용 CNAME을 삭제하면 소유권 확인이 풀릴 수 있음
+- 네이버 서치어드바이저에서 사이트 소유 확인 후 `/sitemap.xml` 제출 완료. `index.html`의 `naver-site-verification` 태그를 유지해야 소유 확인이 지속됨
+- Bing Webmaster Tools에서 사이트 소유 확인 후 `/sitemap.xml` 제출 완료. 메타 태그 확인이 대기 상태로 남아 `public/BingSiteAuth.xml`로 확인했으므로, 확인 파일을 유지해야 함. 제출 직후 사이트맵 상태는 `Processing`이었음
 - 홈과 `/privacy`의 색인 생성을 요청함. 실제 Google 검색 결과 반영 여부는 Search Console의 URL 검사에서 추후 확인함
 - 사이트맵 제출과 canonical은 검색 결과 노출을 보장하지 않음. 실제 색인 상태는 Search Console의 URL 검사에서 확인함
 
