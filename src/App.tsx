@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { flushSync } from 'react-dom'
 import { buildReceipt, formatKRW, formatPrice, type ReceiptMode } from './calc'
 import BulkAdd from './components/BulkAdd'
 import HeroBoard from './components/HeroBoard'
@@ -10,7 +11,7 @@ import ReceiptControls from './components/ReceiptControls'
 import SummaryView from './components/SummaryView'
 import { buildRows, buildSummaryRows } from './receiptRows'
 import { sampleItems } from './sample'
-import { startOfToday } from './schedule'
+import { startOfToday, toDateString } from './schedule'
 import { canShareLink, copyText, decodeShare, decodeSummary, downloadBlob, shareImage, shareUrl, summaryUrl, type ShareResult, type SharedSummary } from './share'
 import { DEFAULT_REFS, loadData, parseData, saveData } from './storage'
 import { THEMES } from './themes'
@@ -40,6 +41,15 @@ function prefetchOnIdle() {
 const NO_CUTS: ReadonlySet<string> = new Set()
 type Panel = 'order' | 'receipt' | 'schedule'
 type ShareScope = 'details' | 'summary'
+const currentTime = () => new Date()
+
+function buildCurrentExportRows(data: AppData, mode: ReceiptMode, cuts: ReadonlySet<string>, summaryOnly: boolean) {
+  const receipt = buildReceipt(data.items, data.usdRate, data.refs, startOfToday(), mode, cuts)
+  const theme = THEMES[data.theme]
+  return summaryOnly
+    ? buildSummaryRows({ mode, total: receipt.total, count: receipt.lines.length, theme: data.theme }, theme)
+    : buildRows(receipt, theme, { usdRate: data.usdRate, printedAt: currentTime() })
+}
 
 const RESULT_TEXT: Record<ShareResult, string> = {
   shared: '공유했어요.',
@@ -75,12 +85,38 @@ export default function App() {
   const flowRef = useRef<HTMLElement>(null)
   const orderRef = useRef<HTMLElement>(null)
   const receiptRef = useRef<HTMLElement>(null)
-  const [today] = useState(startOfToday)
-  const [printedAt] = useState(() => new Date())
+  const [printedAt, setPrintedAt] = useState(currentTime)
+  const dayKey = toDateString(printedAt)
+  const today = useMemo(() => new Date(`${dayKey}T00:00:00`), [dayKey])
 
   useEffect(() => setStorageError(!saveData(data)), [data])
   useEffect(() => applyUiTheme(uiTheme), [uiTheme])
   useEffect(prefetchOnIdle, [])
+
+  useEffect(() => {
+    let timer = 0
+    const schedule = () => {
+      window.clearTimeout(timer)
+      const now = new Date()
+      timer = window.setTimeout(() => {
+        setPrintedAt(currentTime())
+        schedule()
+      }, 60_100 - (now.getSeconds() * 1000 + now.getMilliseconds()))
+    }
+    const refresh = () => { setPrintedAt(currentTime()); schedule() }
+    const onVisible = () => { if (!document.hidden) refresh() }
+    const onPrint = () => { flushSync(() => setPrintedAt(currentTime())) }
+    schedule()
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('beforeprint', onPrint)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('beforeprint', onPrint)
+    }
+  }, [])
 
   useEffect(() => {
     const onHash = () => {
@@ -128,7 +164,7 @@ export default function App() {
   const rows = useMemo(() => buildRows(receipt, theme, { usdRate: viewing.usdRate, printedAt }), [receipt, theme, viewing.usdRate, printedAt])
   const summaryShare: SharedSummary = { mode, total: receipt.total, count: receipt.lines.length, theme: viewing.theme }
   const summarySharing = !readOnly && shareScope === 'summary' && viewing.items.length > 0
-  const shareRows = summarySharing ? buildSummaryRows(summaryShare, theme) : rows
+  const currentExportRows = () => buildCurrentExportRows(viewing, mode, readOnly ? NO_CUTS : cuts, summarySharing)
   const editing = data.items.find((s) => s.id === editingId) ?? null
   // 결산 카드는 열 때 한 번만 계산 (재렌더 시 이미지 재생성 방지)
   const wrap = useMemo(() => (wrapOpen ? wrapStats(data.items, data.usdRate, data.refs, today) : null), [wrapOpen, data, today])
@@ -226,7 +262,7 @@ export default function App() {
     else setData((d) => ({ ...d, theme: id }))
   }
 
-  const fileStamp = () => new Date().toISOString().slice(0, 10)
+  const fileStamp = () => toDateString(currentTime())
   const shareMessage = () =>
     summarySharing
       ? `나의 ${mode === 'life' ? '누적 추정' : '앞으로 1년 예상'} 구독 합계 ${formatKRW(receipt.total)} 🧾\n합계 영수증 보기 → ${outgoingUrl()}`
@@ -247,7 +283,7 @@ export default function App() {
   const saveImage = () =>
     withBusy(async () => {
       const { renderReceiptPng } = await loadReceiptCanvas()
-      downloadBlob(await renderReceiptPng(shareRows, theme), `subscription-receipt-${fileStamp()}.png`)
+      downloadBlob(await renderReceiptPng(currentExportRows(), theme), `subscription-receipt-${fileStamp()}.png`)
       notify(RESULT_TEXT.downloaded)
     })
 
@@ -255,7 +291,7 @@ export default function App() {
     if (!confirmDetails()) return
     return withBusy(async () => {
       const { renderReceiptPng } = await loadReceiptCanvas()
-      const blob = await renderReceiptPng(shareRows, theme)
+      const blob = await renderReceiptPng(currentExportRows(), theme)
       notify(RESULT_TEXT[await shareImage(blob, `subscription-receipt-${fileStamp()}.png`, shareMessage())])
     })
   }
@@ -270,6 +306,11 @@ export default function App() {
     } catch {
       notify('캘린더 파일을 만들지 못했어요.')
     }
+  }
+
+  const printReceipt = () => {
+    flushSync(() => setPrintedAt(currentTime()))
+    window.print()
   }
 
   const copyLink = async () => {
@@ -546,7 +587,7 @@ export default function App() {
                 결산 카드
               </button>
             )}
-            <button type="button" className="btn ghost" onClick={() => window.print()} disabled={!hasItems}>
+            <button type="button" className="btn ghost" onClick={printReceipt} disabled={!hasItems}>
               인쇄 · PDF
             </button>
           </div>
